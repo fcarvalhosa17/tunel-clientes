@@ -9,9 +9,34 @@ Navegador dedicado para abrir aparelhos da rede dos clientes. Você escolhe o cl
 
 ## Instalar
 
-- **Windows:** rode `tunel-clientes-<versão>-windows-setup.exe`. Não pede administrador. Sem assinatura de código, o SmartScreen pode mostrar "Editor desconhecido": clique em **Mais informações** e depois em **Executar assim mesmo**.
-- **macOS:** abra o `.dmg` e arraste o app para Aplicativos. Sem assinatura da Apple, na primeira vez abra com o botão direito e **Abrir**.
-- **Linux:** descompacte o `.tar.gz` e rode `./"Tunel Clientes"` dentro da pasta. Precisa de um cofre de senhas ativo (GNOME Keyring ou KWallet).
+### Windows
+
+Rode `tunel-clientes-<versão>-windows-setup.exe`. Não pede administrador. Sem assinatura de código, o SmartScreen pode mostrar "Editor desconhecido": clique em **Mais informações** e depois em **Executar assim mesmo**.
+
+### Linux (Debian 12+, Ubuntu 22.04+) e macOS
+
+Use o `tunel-clientes-<versão>-linux-macos.zip`. Ele traz o app e um instalador em Python que monta tudo na própria máquina, só para o seu usuário:
+
+```
+unzip tunel-clientes-<versão>-linux-macos.zip
+cd tunel-clientes-<versão>
+python3 instalar.py
+```
+
+- **Linux:**
+  - O instalador confere as bibliotecas do sistema que o motor web precisa. Se faltar alguma, ele pergunta antes de instalar com `sudo apt-get`, e para isso pede a sua senha do Linux.
+  - O app aparece no menu de aplicativos e também abre pelo comando `tunel-clientes`.
+  - Precisa de um cofre de senhas ativo, como GNOME Keyring ou KWallet.
+- **macOS:**
+  - Precisa do Python 3.9 ou mais novo. Se o `python3` não existir, instale pelo [python.org](https://www.python.org/downloads/macos/).
+  - O app é criado em `~/Applications/Tunel Clientes.app` e abre pelo Spotlight.
+  - Como é montado na própria máquina, não passa pelo bloqueio do Gatekeeper.
+  - Na primeira vez que salvar uma senha, o macOS pergunta se o Python pode usar as Chaves: clique em **Sempre permitir**.
+- **Os dois:**
+  - A primeira instalação baixa o PySide6 (cerca de 200 MB) e leva alguns minutos.
+  - Para atualizar, rode `python3 instalar.py` de novo com o zip novo.
+  - Para remover, use `python3 instalar.py --remover`. Clientes, histórico e senhas são mantidos.
+- **Ubuntu 23.10 ou mais novo:** o sistema bloqueia o isolamento (sandbox) do Chromium para apps sem perfil próprio de segurança. Nesse caso o app roda o motor web sem esse isolamento. O app só abre os aparelhos dos clientes.
 
 ## Usar
 
@@ -101,17 +126,16 @@ ufabc,UFABC,10.255.0.1,,,,,,fone-rnp
 
 ## Gerar os instaladores
 
-Rode em cada sistema, com Python 3.10 ou mais novo:
-
 ```
 python build.py
 ```
 
-- Windows: precisa do Inno Setup 6 (`winget install --id JRSoftware.InnoSetup -e --scope user`). Gera `dist/tunel-clientes-<versão>-windows-setup.exe`.
-- macOS: gera `dist/tunel-clientes-<versão>-macos.dmg`.
-- Linux: gera `dist/tunel-clientes-<versão>-linux-<arquitetura>.tar.gz`.
+- **No Windows**, gera os dois arquivos. Precisa do Inno Setup 6 (`winget install --id JRSoftware.InnoSetup -e --scope user`).
+  - `dist/tunel-clientes-<versão>-windows-setup.exe`
+  - `dist/tunel-clientes-<versão>-linux-macos.zip`
+- **Em qualquer sistema**, `python build.py --so-zip` gera só o zip de Linux e macOS.
 
-A versão fica em `build.py`.
+A versão fica em `build.py` e em `instalar.py`.
 
 ## Estrutura
 
@@ -127,6 +151,7 @@ app/
   tunel.py       túnel SSH (paramiko) e SOCKS5 local
   hostkeys.py    known_hosts próprio
   config.py      clientes.json, pasta de dados por sistema, cofre de senhas
-build.py         PyInstaller + pacote do sistema
+build.py         setup do Windows (PyInstaller + Inno) e zip de Linux/macOS
+instalar.py      instalador de Linux e macOS (só biblioteca padrão)
 installer/windows.iss
 ```

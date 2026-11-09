@@ -1,11 +1,10 @@
 """Gera o app e o pacote do sistema em que roda (rode em cada sistema). Uso: python build.py
 
-Windows -> dist/tunel-clientes-<versao>-windows-setup.exe  (precisa do Inno Setup 6)
-macOS   -> dist/tunel-clientes-<versao>-macos.dmg
-Linux   -> dist/tunel-clientes-<versao>-linux-<arq>.tar.gz
+Windows       -> dist/tunel-clientes-<versao>-windows-setup.exe  (rodando no Windows; precisa do Inno Setup 6)
+Linux e macOS -> dist/tunel-clientes-<versao>-linux-macos.zip    (em qualquer sistema; dentro, o instalar.py
+                 instala o app na propria maquina). So o zip: python build.py --so-zip
 """
 import os
-import platform
 import shutil
 import subprocess
 import sys
@@ -31,8 +30,6 @@ def pyinstaller():
         "--add-data", f"{os.path.join(APP, 'xterm')}{os.pathsep}xterm",  # terminal telnet, sem internet
         "--collect-submodules", "keyring.backends", "--copy-metadata", "keyring",
     ]
-    if sys.platform == "darwin":
-        args += ["--osx-bundle-identifier", "br.com.cam.tunelclientes"]
     rodar(*args, os.path.join(APP, "main.py"))
 
 
@@ -64,19 +61,27 @@ def pacote_windows():
     rodar(iscc, f"/DVersao={VERSAO}", os.path.join(RAIZ, "installer", "windows.iss"))
 
 
-def pacote_macos():
-    dmg = os.path.join(DIST, f"tunel-clientes-{VERSAO}-macos.dmg")
-    rodar("hdiutil", "create", "-volname", NOME, "-srcfolder", os.path.join(DIST, f"{NOME}.app"),
-          "-ov", "-format", "UDZO", dmg)
-
-
-def pacote_linux():
-    base = os.path.join(DIST, f"tunel-clientes-{VERSAO}-linux-{platform.machine()}")
-    shutil.make_archive(base, "gztar", DIST, NOME)
+def pacote_linux_mac():
+    """Zip com o codigo e o instalar.py: instala no proprio Linux (Debian/Ubuntu) ou Mac, sem compilar."""
+    import zipfile
+    destino = os.path.join(DIST, f"tunel-clientes-{VERSAO}-linux-macos.zip")
+    os.makedirs(DIST, exist_ok=True)
+    pasta = f"tunel-clientes-{VERSAO}"
+    with zipfile.ZipFile(destino, "w", zipfile.ZIP_DEFLATED) as z:
+        for nome in ("instalar.py", "requirements.txt", "README.md"):
+            z.write(os.path.join(RAIZ, nome), f"{pasta}/{nome}")
+        for raiz, dirs, arquivos in os.walk(APP):
+            dirs[:] = [d for d in dirs if d != "__pycache__"]
+            for a in arquivos:
+                caminho = os.path.join(raiz, a)
+                z.write(caminho, f"{pasta}/{os.path.relpath(caminho, RAIZ)}".replace(os.sep, "/"))
+    print("Gerado:", destino)
 
 
 if __name__ == "__main__":
-    pyinstaller()
-    enxugar()
-    {"win32": pacote_windows, "darwin": pacote_macos}.get(sys.platform, pacote_linux)()
+    if sys.platform == "win32" and "--so-zip" not in sys.argv:
+        pyinstaller()
+        enxugar()
+        pacote_windows()
+    pacote_linux_mac()
     print("Pronto. Veja a pasta dist/.")

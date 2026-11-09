@@ -42,6 +42,7 @@ def main():
 
     app = QApplication(sys.argv)
     app.setApplicationName("Tunel Clientes")
+    app.setDesktopFileName("tunel-clientes")  # Linux: liga a janela ao atalho (icone certo na barra)
     app.setWindowIcon(QIcon(_recurso("icone.png")))
     janela = Janela(gerente)
     janela.show()
