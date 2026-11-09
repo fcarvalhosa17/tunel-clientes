@@ -23,7 +23,7 @@ clientes.example.json
 
 `immkmdiinfjbimgjppoccbigplfjgkci`
 
-Ele foi gerado a partir de um par de chaves RSA criado só para isso: a chave pública está no campo `"key"` do `extension/manifest.json` (por isso o ID é o mesmo em qualquer máquina, no Chrome e no Brave) e a chave privada fica fora do repositório (`C:\Users\fabio.sanchez\.tunel-clientes-keys\extension-key.pem`) e nunca deve ser commitada. O instalador usa esse ID no `allowed_origins` do manifesto do host. Se você trocar a `"key"`, troque também o `$ID_EXTENSAO` em `installer/instalar.ps1`.
+Ele foi gerado a partir de um par de chaves RSA criado só para isso: a chave pública está no campo `"key"` do `extension/manifest.json` (por isso o ID é o mesmo em qualquer máquina, no Chrome e no Brave) e a chave privada fica fora do repositório e nunca deve ser commitada. O instalador usa esse ID no `allowed_origins` do manifesto do host. Se você trocar a `"key"`, troque também o `$ID_EXTENSAO` em `installer/instalar.ps1`.
 
 ## Instalação
 
@@ -112,7 +112,7 @@ Com `identity_file` nulo, o host tenta o agente (somente Pageant no Windows) e a
 powershell -ExecutionPolicy Bypass -File installer\desinstalar.ps1
 ```
 
-Ele remove o registro e os arquivos do host. Depois pergunta se deve apagar as credenciais `tunel-clientes:*` e os dados em `%APPDATA%\tunel-clientes`. No Gerenciador de Credenciais o backend Windows do keyring grava o alvo como `<usuario>@<service>` (ex.: `cam@tunel-clientes:padrao`); o desinstalador lista e apaga esses alvos com `cmdkey /delete:<alvo>`, sem senha.
+Ele remove o registro e os arquivos do host. Depois pergunta se deve apagar as credenciais `tunel-clientes:*` e os dados em `%APPDATA%\tunel-clientes`. O desinstalador acha esses alvos com `cmdkey /list` e apaga com `cmdkey /delete:<alvo>`, sem ler a senha.
 
 ## Solução de problemas
 
