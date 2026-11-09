@@ -3,12 +3,11 @@ import base64
 import hashlib
 import os
 
-import plataforma_windows as plat
-from config import ErroHost
+from config import Erro, dados_dir
 
 
 def _arquivo():
-    return os.path.join(plat.dados_dir(), "known_hosts")
+    return os.path.join(dados_dir(), "known_hosts")
 
 
 def _nome(host, port):
@@ -39,7 +38,7 @@ def verificar_ou_gravar(host, port, chave):
     antiga = next((e for e in entradas if e[1] == tipo), entradas[0])
     antigo = fingerprint(base64.b64decode(antiga[2]))
     novo = fingerprint(chave.asbytes())
-    raise ErroHost(
+    raise Erro(
         "hostkey_mudou",
         f"A chave do servidor {host}:{port} mudou (possível ataque ou reinstalação). "
         f"Antiga: {antigo}. Nova: {novo}. Se for legítimo, use 'esquecer chave' e conecte de novo.",
