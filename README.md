@@ -32,6 +32,15 @@ Com o botão direito num cliente: **Conectar**, **Editar**, **Senha própria**, 
 - Nomes (DNS) não passam pelo túnel: use o IP do aparelho.
 - Para limitar um cliente a certas redes, preencha **Redes pelo túnel** no cadastro dele.
 
+### Telnet
+
+- Digite `telnet://192.168.0.20` na barra de endereço, ou use o botão **Telnet…**. A porta padrão é 23; para outra, use `telnet://192.168.0.20:2323`.
+- Abre uma aba de terminal (xterm.js, empacotado no app, sem internet) ligada ao aparelho pelo túnel do cliente conectado. Ela aceita cores e menus de tela cheia dos equipamentos, e copiar e colar pelo botão direito.
+- O app avisa ao aparelho o tamanho da janela e se apresenta como terminal XTERM.
+- Os endereços telnet entram no histórico do cliente, junto com os de web.
+- ⟳ reconecta. Fechar a aba, trocar de cliente ou desconectar encerra a sessão.
+- Endereços da faixa da VPN (`10.255.x.x`) conectam direto, sem túnel.
+
 ### Aparelhos com HTTPS próprio e login
 
 - **Certificado não confiável:** o app pergunta uma vez por aparelho se você quer continuar.
@@ -111,6 +120,9 @@ app/
   main.py        partida: SOCKS local + motor web apontado para ele
   janela.py      lista de clientes, abas e barra de endereço
   navegador.py   perfil limpo, certificado, login dos aparelhos, downloads
+  terminal.py    aba de terminal telnet (xterm.js via QWebChannel)
+  telnet.py      negociação telnet (python telnet.py roda a verificação)
+  xterm/         xterm.js 5.5 (licença MIT) e a página do terminal
   dialogos.py    Configurações (login SSH, importar CSV) e cadastro de cliente
   tunel.py       túnel SSH (paramiko) e SOCKS5 local
   hostkeys.py    known_hosts próprio

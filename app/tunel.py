@@ -161,12 +161,13 @@ class Conexao:
         ip = ipaddress.IPv4Address(ip)
         return any(ip in r for r in self._redes) and not any(ip in r for r in self._fora)
 
-    def abrir_canal(self, host, porta, cs):
-        """Registra o socket do navegador e abre o canal direct-tcpip. None se a conexao ja fechou."""
+    def abrir_canal(self, host, porta, cs=None):
+        """Registra o socket local (se houver) e abre o canal direct-tcpip. None se a conexao ja fechou."""
         with self._lock:
             if self._fechado.is_set():
                 return None
-            self._sockets.add(cs)
+            if cs is not None:
+                self._sockets.add(cs)
         self._atividade = time.monotonic()
         canal = self._transport.open_channel("direct-tcpip", (host, porta), ("127.0.0.1", 0), timeout=TIMEOUT)
         with self._lock:

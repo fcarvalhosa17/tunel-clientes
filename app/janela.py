@@ -2,11 +2,12 @@
 import ipaddress
 import json
 import logging
+import socket
 import threading
 
 from PySide6.QtCore import QObject, QSettings, QStringListModel, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QFont, QKeySequence
-from PySide6.QtWidgets import (QCompleter, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu,
+from PySide6.QtWidgets import (QCompleter, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu,
                                QMessageBox, QPushButton, QSplitter, QTabWidget, QToolBar, QToolButton, QVBoxLayout, QWidget)
 
 import config
@@ -14,6 +15,7 @@ import dialogos
 import hostkeys
 from config import Erro
 from navegador import Aba, novo_perfil, url_do_texto
+from terminal import AbaTerminal
 
 log = logging.getLogger("janela")
 CORES = {"ok": "#15803d", "neutro": "#111111", "erro": "#b91c1c"}
@@ -100,6 +102,9 @@ class Janela(QMainWindow):
         menu_hist.aboutToShow.connect(lambda: self._menu_historico(menu_hist))
         bt_hist.setMenu(menu_hist)
         barra.addWidget(bt_hist)
+        telnet = QAction("Telnet…", self)
+        telnet.triggered.connect(self._pedir_telnet)
+        barra.addAction(telnet)
         nova = QAction("+ Aba", self)
         nova.setShortcut(QKeySequence.StandardKey.AddTab)
         nova.triggered.connect(lambda: self.abrir_aba() and self.endereco.setFocus())
@@ -378,6 +383,7 @@ class Janela(QMainWindow):
         while self.abas.count():
             w = self.abas.widget(0)
             self.abas.removeTab(0)
+            getattr(w, "encerrar", lambda: None)()
             w.deleteLater()
         antigo, self.perfil = self.perfil, novo_perfil(self)
         if antigo:
@@ -412,8 +418,10 @@ class Janela(QMainWindow):
         if not con:
             return
         porta = f":{url.port()}" if url.port() != -1 else ""
-        item = f"{url.scheme()}://{url.host()}{porta}"
-        chave = f"historico/{con.id}"
+        self._lembrar(con.id, f"{url.scheme()}://{url.host()}{porta}")
+
+    def _lembrar(self, cid, item):
+        chave = f"historico/{cid}"
         hist = [item, *[x for x in self._lista(chave) if x != item]][:30]  # ponytail: 30 por cliente
         self._guardar_lista(chave, hist)
         self.modelo_hist.setStringList(hist)
@@ -445,6 +453,7 @@ class Janela(QMainWindow):
     def _fechar_aba(self, i):
         w = self.abas.widget(i)
         self.abas.removeTab(i)
+        getattr(w, "encerrar", lambda: None)()
         w.deleteLater()
         if not self.abas.count():
             self.abrir_aba()
@@ -454,11 +463,13 @@ class Janela(QMainWindow):
 
     def _sincronizar_endereco(self):
         aba = self._aba()
-        url = aba.url().toString() if aba else ""
+        url = getattr(aba, "endereco", None) or (aba.url().toString() if aba else "")
         self.endereco.setText("" if url in ("", "about:blank") else url)
 
     def navegar(self):
         texto = self.endereco.text().strip()
+        if texto.lower().startswith("telnet://"):
+            return self.abrir_telnet(texto)
         url = url_do_texto(texto)
         host = url.host()
         try:
@@ -470,7 +481,9 @@ class Janela(QMainWindow):
         elif not self.gerente.ativa and not self._fora_do_tunel(ip):
             self.statusBar().showMessage("Conecte um cliente antes de abrir um aparelho.", 8000)
             return
-        aba = self._aba() or self.abrir_aba()
+        aba = self._aba()
+        if not isinstance(aba, Aba):  # aba de terminal: o site abre numa aba nova
+            aba = self.abrir_aba()
         # sem http:// ou https:// digitado: tenta http e, se nao responder, https
         aba.alternativa = None
         if "://" not in texto:
@@ -478,6 +491,45 @@ class Janela(QMainWindow):
             alternativa.setScheme("https")
             aba.alternativa = alternativa
         aba.load(url)
+
+    # ------------------------------------------------------------ telnet
+    def _pedir_telnet(self):
+        texto, ok = QInputDialog.getText(self, "Telnet", "IP do aparelho (porta opcional, padrão 23):",
+                                         text="192.168.0.")
+        if ok and texto.strip():
+            self.abrir_telnet("telnet://" + texto.strip().removeprefix("telnet://"))
+
+    def abrir_telnet(self, texto):
+        url = url_do_texto(texto)
+        host, porta = url.host(), url.port(23)
+        try:
+            ip = ipaddress.IPv4Address(host)
+        except ValueError:
+            return self.statusBar().showMessage("Telnet: digite o IP do aparelho, ex.: telnet://192.168.0.20", 8000)
+        direto = self._fora_do_tunel(ip)
+        con = self.gerente.ativa
+        if not con and not direto:
+            return self.statusBar().showMessage("Conecte um cliente antes de abrir um aparelho.", 8000)
+        destino = f"telnet://{host}" + (f":{porta}" if porta != 23 else "")
+
+        def abrir():  # roda na thread do terminal
+            if direto:  # faixa da VPN: sem tunel
+                s = socket.create_connection((host, porta), timeout=15)
+                s.settimeout(None)
+                return s, lambda: None
+            if not con.permitido(host):
+                raise Erro("fora_da_rede", "IP fora das redes do cliente conectado.")
+            canal = con.abrir_canal(host, porta)
+            if canal is None:
+                raise Erro("desconectado", "O túnel deste cliente foi fechado.")
+            return canal, con.tocar
+
+        aba = AbaTerminal(self.perfil, destino, abrir)
+        if con and not direto:
+            aba.ponte.conectou.connect(lambda cid=con.id: self._lembrar(cid, destino))
+        i = self.abas.addTab(aba, f"Telnet {host}")
+        self.abas.setCurrentIndex(i)
+        aba.setFocus()
 
     @staticmethod
     def _fora_do_tunel(ip):

@@ -28,6 +28,7 @@ def pyinstaller():
         "--distpath", DIST, "--workpath", BUILD, "--specpath", BUILD, "--paths", APP,
         "--icon", os.path.join(APP, "icone.png"),  # pillow converte para .ico/.icns
         "--add-data", f"{os.path.join(APP, 'icone.png')}{os.pathsep}.",
+        "--add-data", f"{os.path.join(APP, 'xterm')}{os.pathsep}xterm",  # terminal telnet, sem internet
         "--collect-submodules", "keyring.backends", "--copy-metadata", "keyring",
     ]
     if sys.platform == "darwin":
