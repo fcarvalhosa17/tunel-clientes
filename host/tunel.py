@@ -1,4 +1,5 @@
 """Tunel SSH (paramiko.Transport) + SOCKS5 local em 127.0.0.1. Nunca loga senha nem conteudo de trafego."""
+import ipaddress
 import logging
 import os
 import socket
@@ -177,6 +178,16 @@ class Tunel:
         self.id = cliente["id"]
         self.socks_port = cliente["socks_port"]
         self.subnets = cliente["subnets"]
+        # SOCKS so libera destino dentro destas redes (outro processo local nao usa o tunel como ponte livre)
+        self._redes = []
+        for s in self.subnets:
+            try:
+                rede = ipaddress.IPv4Network(s, strict=False)
+                if rede.prefixlen == 0:  # /0 liberaria tudo; a extensao tambem recusa
+                    raise ValueError
+                self._redes.append(rede)
+            except ValueError:
+                log.warning("subnet inválida ignorada id=%s subnet=%s", self.id, s)
         self._idle = cliente["idle_minutes"] * 60
         self._transport, self._srv, self._ao_encerrar = transport, srv, ao_encerrar
         self._ult_ping = time.monotonic()
@@ -252,7 +263,10 @@ class Tunel:
             if atyp == 1:
                 host = socket.inet_ntoa(_ler(cs, 4))
             elif atyp == 3:
-                host = _ler(cs, _ler(cs, 1)[0]).decode("utf-8")
+                # ponytail: dominio recusado (nao da para checar a subnet de um nome resolvido no servidor)
+                _ler(cs, _ler(cs, 1)[0] + 2)
+                cs.sendall(_resp(0x02))
+                return
             else:  # IPv6 (4) e demais: nao suportado
                 if atyp == 4:
                     _ler(cs, 18)
@@ -261,6 +275,10 @@ class Tunel:
             porta = struct.unpack(">H", _ler(cs, 2))[0]
             if cmd != 1:
                 cs.sendall(_resp(0x07))
+                return
+            if not any(ipaddress.IPv4Address(host) in r for r in self._redes):
+                log.info("SOCKS recusado fora das subnets destino=%s:%s", host, porta)
+                cs.sendall(_resp(0x02))  # 0x02 = proibido pelas regras
                 return
             try:
                 canal = self._transport.open_channel("direct-tcpip", (host, porta), ("127.0.0.1", 0), timeout=TIMEOUT)

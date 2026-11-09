@@ -102,6 +102,7 @@ Com `identity_file` nulo, o host tenta o agente (somente Pageant no Windows) e a
 - Chave privada com passphrase não é suportada (o cliente fica com erro de autenticação). Use chave sem passphrase ou Pageant.
 - Login por senha usa só o método `password`. `keyboard-interactive` não é suportado.
 - O PAC roteia só endereços digitados como IP literal dentro das sub-redes do cliente. Nomes (DNS) vão direto.
+- O proxy SOCKS local (sem senha, só em 127.0.0.1) aceita apenas destinos IPv4 dentro das `subnets` do cliente ativo. Pedido por nome de domínio ou para fora dessas redes é recusado, para que outro programa ou outro usuário da máquina não use o túnel como ponte para o resto da rede do cliente.
 - Um cliente por vez: conectar outro fecha o túnel ativo.
 - O túnel fecha sozinho após `idle_minutes` sem atividade da extensão (padrão 30) e o popup é avisado.
 - Só Windows nesta fase.
