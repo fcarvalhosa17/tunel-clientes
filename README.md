@@ -14,7 +14,7 @@ Fase 1: Windows. O que é específico do Windows está em `host/plataforma_windo
 extension/            extensão MV3 (popup, configurações, service worker)
 host/                 native messaging host em Python (paramiko + keyring)
   build.ps1           gera dist\tunel_host.exe com PyInstaller
-installer/            instalar.ps1 e desinstalar.ps1
+installer/            instalar.ps1, desinstalar.ps1, tunel-clientes.iss (Inno Setup) e gerar_setup.ps1
 tools/csv_para_json.py
 clientes.example.json
 ```
@@ -25,7 +25,26 @@ clientes.example.json
 
 Ele foi gerado a partir de um par de chaves RSA criado só para isso: a chave pública está no campo `"key"` do `extension/manifest.json` (por isso o ID é o mesmo em qualquer máquina, no Chrome e no Brave) e a chave privada fica fora do repositório e nunca deve ser commitada. O instalador usa esse ID no `allowed_origins` do manifesto do host. Se você trocar a `"key"`, troque também o `$ID_EXTENSAO` em `installer/instalar.ps1`.
 
-## Instalação
+## Instalação pelo setup .exe (recomendado)
+
+1. Rode `tunel-clientes-setup-1.0.0.exe`. Ele não pede administrador e instala só para o seu usuário em `%LOCALAPPDATA%\tunel-clientes`.
+2. No fim, abre uma janela de console que registra o host no Chrome e no Brave, cria o `clientes.json` e pede a senha SSH do `cam` (Enter vazio pula).
+3. Carregue a extensão sem compactação a partir de `%LOCALAPPDATA%\tunel-clientes\extension` (o setup oferece abrir essa pasta), em `chrome://extensions` e `brave://extensions`, com o Modo do desenvolvedor ligado.
+
+Para remover: **Configurações do Windows, Aplicativos, Tunel Clientes, Desinstalar**. O desinstalador pergunta se deve apagar as credenciais e os dados.
+
+### Gerar o setup .exe
+
+Pré-requisitos: Python 3.10 ou mais novo e Inno Setup 6 (`winget install --id JRSoftware.InnoSetup -e --scope user`).
+
+```powershell
+powershell -ExecutionPolicy Bypass -File host\build.ps1
+powershell -ExecutionPolicy Bypass -File installer\gerar_setup.ps1
+```
+
+O resultado é `dist\tunel-clientes-setup-1.0.0.exe`. A versão fica em `installer\tunel-clientes.iss`.
+
+## Instalação manual (sem o setup)
 
 Pré-requisito: Python 3.10 ou mais novo no PATH (só para gerar o `.exe`).
 

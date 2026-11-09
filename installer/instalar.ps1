@@ -4,6 +4,12 @@ param(
     [string]$Exe = (Join-Path (Split-Path $PSScriptRoot -Parent) "dist\tunel_host.exe")
 )
 $ErrorActionPreference = "Stop"
+# pelo setup .exe a janela fecharia sem mostrar o erro
+trap {
+    Write-Host "ERRO: $_" -ForegroundColor Red
+    if ($env:TUNEL_SETUP) { Read-Host "Pressione Enter para fechar" | Out-Null }
+    exit 1
+}
 
 $NOME_HOST = "com.cam.tunel_clientes"
 $ID_EXTENSAO = "immkmdiinfjbimgjppoccbigplfjgkci"
@@ -25,8 +31,11 @@ if (-not (Test-Path $Exe)) {
 # 1. Executável (um host antigo em execução trava o arquivo)
 New-Item -ItemType Directory -Force $pastaInstalacao | Out-Null
 Get-Process tunel_host -ErrorAction SilentlyContinue | Stop-Process -Force
-Copy-Item $Exe $exeDestino -Force
-Write-Host "Executável copiado para $exeDestino"
+# rodando pelo setup .exe, o executável já está no destino
+if ((Resolve-Path $Exe).Path -ne [System.IO.Path]::GetFullPath($exeDestino)) {
+    Copy-Item $Exe $exeDestino -Force
+    Write-Host "Executável copiado para $exeDestino"
+}
 
 # 2. Manifesto do host
 $json = [ordered]@{
@@ -52,7 +61,10 @@ $clientes = Join-Path $pastaDados "clientes.json"
 if (Test-Path $clientes) {
     Write-Host "clientes.json já existe, mantido: $clientes"
 } else {
-    Copy-Item (Join-Path $raiz "clientes.example.json") $clientes
+    # repositório: exemplo na raiz; setup .exe: exemplo ao lado deste script
+    $exemplo = @((Join-Path $PSScriptRoot "clientes.example.json"), (Join-Path $raiz "clientes.example.json")) |
+        Where-Object { Test-Path $_ } | Select-Object -First 1
+    Copy-Item $exemplo $clientes
     Write-Host "clientes.json criado a partir do exemplo: $clientes"
 }
 
@@ -125,4 +137,9 @@ if ($perguntar) {
 
 Write-Host ""
 Write-Host "Pronto. ID da extensão esperado: $ID_EXTENSAO"
-Write-Host "Recarregue a extensão em chrome://extensions (ou brave://extensions)."
+$pastaExtensao = Join-Path $pastaInstalacao "extension"
+if (-not (Test-Path $pastaExtensao)) { $pastaExtensao = Join-Path $raiz "extension" }
+Write-Host "Carregue (ou recarregue) a extensão sem compactação a partir de:"
+Write-Host "  $pastaExtensao"
+Write-Host "em chrome://extensions e brave://extensions, com o Modo do desenvolvedor ligado."
+if ($env:TUNEL_SETUP) { Read-Host "Pressione Enter para fechar" | Out-Null }

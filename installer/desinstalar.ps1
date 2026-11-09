@@ -1,5 +1,7 @@
 ﻿# Remove o host nativo do tunel-clientes (registro e arquivos) e, se você quiser, as credenciais e os dados.
 # Uso: powershell -ExecutionPolicy Bypass -File installer\desinstalar.ps1
+# -PeloSetup: chamado pelo desinstalador do .exe, que apaga a pasta do programa sozinho.
+param([switch]$PeloSetup)
 $ErrorActionPreference = "Stop"
 
 $NOME_HOST = "com.cam.tunel_clientes"
@@ -13,7 +15,7 @@ foreach ($chave in @(
 }
 
 Get-Process tunel_host -ErrorAction SilentlyContinue | Stop-Process -Force
-if (Test-Path $pastaInstalacao) {
+if (-not $PeloSetup -and (Test-Path $pastaInstalacao)) {
     Remove-Item $pastaInstalacao -Recurse -Force
     Write-Host "Arquivos removidos: $pastaInstalacao"
 }
