@@ -5,24 +5,24 @@
     "auth": "senha",
     "identity_file": null,
     "socks_port": 1080,
-    "idle_minutes": 30
+    "idle_minutes": 30,
+    "subnets": ["0.0.0.0/0"],
+    "excluir": ["10.255.0.0/16"]
   },
   "clientes": [
     {
       "id": "ufabc",
       "nome": "UFABC",
-      "host": "10.0.0.1",
-      "port": 22,
-      "subnets": ["192.168.10.0/24", "10.20.0.0/16"],
+      "host": "10.255.0.1",
       "tags": ["fone-rnp"]
     },
     {
       "id": "exemplo-chave",
-      "nome": "Cliente com chave",
-      "host": "10.0.0.2",
+      "nome": "Cliente com chave e redes limitadas",
+      "host": "10.255.0.2",
       "auth": "chave",
       "identity_file": "C:\\Users\\SEU_USUARIO\\.ssh\\id_ed25519",
-      "subnets": ["10.1.0.0/16"]
+      "subnets": ["10.1.0.0/16", "192.168.50.0/24"]
     }
   ]
 }

@@ -47,7 +47,7 @@ class Gerente:
             self.desconectar()
             self._ativo = tunel.abrir(cliente, senha, self._encerrado)
             t = self._ativo
-        return {"id": t.id, "socks_port": t.socks_port, "subnets": t.subnets}
+        return {"id": t.id, "socks_port": t.socks_port, "subnets": t.subnets, "excluir": t.excluir}
 
     def desconectar(self):
         with self._lock:
@@ -65,7 +65,7 @@ class Gerente:
     def status(self):
         t = self._ativo
         return {"ativo": t.id if t else None, "socks_port": t.socks_port if t else None,
-                "subnets": t.subnets if t else []}
+                "subnets": t.subnets if t else [], "excluir": t.excluir if t else []}
 
     def ping(self):
         t = self._ativo

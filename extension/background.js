@@ -3,7 +3,7 @@
 
 const HOST = "com.cam.tunel_clientes";
 const ALARME = "tunel-vivo";
-const VAZIO = { ativo: null, socks_port: null, subnets: [] };
+const VAZIO = { ativo: null, socks_port: null, subnets: [], excluir: [] };
 const NAO_INSTALADO = "Host não instalado: rode installer\\instalar.ps1";
 
 const idOpc = (m) => (m.id ? { id: String(m.id) } : {});
@@ -18,6 +18,7 @@ const CMDS = {
 
 let estado = { ...VAZIO };
 let redes = []; // subnets ativas em {rede, mask} (uint32)
+let fora = []; // excluir + loopback: sempre DIRECT
 let aviso = null; // motivo do ultimo encerramento/erro, mostrado no popup
 let aplicado = false; // proxy/badge ja aplicados nesta vida do worker
 let port = null;
@@ -32,8 +33,8 @@ function cidr(c) {
   if (!m) return null;
   const o = m.slice(1, 5).map(Number);
   const n = m[5] === undefined ? 32 : Number(m[5]);
-  if (o.some((x) => x > 255) || n > 32 || n < 1) return null; // /0 recusado: roteia tudo
-  const mask = (0xffffffff << (32 - n)) >>> 0;
+  if (o.some((x) => x > 255) || n > 32) return null;
+  const mask = n === 0 ? 0 : (0xffffffff << (32 - n)) >>> 0; // JS: << 32 nao zera
   const ip = ((o[0] << 24) | (o[1] << 16) | (o[2] << 8) | o[3]) >>> 0;
   return { rede: (ip & mask) >>> 0, mask };
 }
@@ -45,12 +46,14 @@ function ipEmRedes(host) {
   const o = m.slice(1).map(Number);
   if (o.some((x) => x > 255)) return false;
   const ip = ((o[0] << 24) | (o[1] << 16) | (o[2] << 8) | o[3]) >>> 0;
-  return redes.some((r) => ((ip & r.mask) >>> 0) === r.rede);
+  const em = (r) => ((ip & r.mask) >>> 0) === r.rede;
+  return redes.some(em) && !fora.some(em);
 }
 
 function definirEstado(e) {
-  estado = { ativo: e.ativo, socks_port: e.socks_port, subnets: e.subnets || [] };
+  estado = { ativo: e.ativo, socks_port: e.socks_port, subnets: e.subnets || [], excluir: e.excluir || [] };
   redes = estado.subnets.map(cidr).filter(Boolean);
+  fora = [...estado.excluir, "127.0.0.0/8"].map(cidr).filter(Boolean);
 }
 
 // ---------- persistencia (sem senha) ----------
@@ -70,11 +73,15 @@ async function carregar() {
 
 // ---------- proxy / badge ----------
 function pac() {
-  const lista = redes.map((r) => [quad(r.rede), quad(r.mask)]);
+  const par = (r) => [quad(r.rede), quad(r.mask)];
+  const lista = redes.map(par);
+  const excl = fora.map(par);
   const p = Number(estado.socks_port);
   return (
     "function FindProxyForURL(url, host) {" +
     " if (/^\\d+\\.\\d+\\.\\d+\\.\\d+$/.test(host)) {" +
+    ` var X = ${JSON.stringify(excl)};` +
+    " for (var j = 0; j < X.length; j++) { if (isInNet(host, X[j][0], X[j][1])) return \"DIRECT\"; }" +
     ` var N = ${JSON.stringify(lista)};` +
     " for (var i = 0; i < N.length; i++) {" +
     ` if (isInNet(host, N[i][0], N[i][1])) return "SOCKS5 127.0.0.1:${p}; SOCKS 127.0.0.1:${p}";` +
@@ -235,7 +242,7 @@ function conectar(id) {
       await enviar({ cmd: "desconectar" }, 15000);
       return { erro: "erro_interno", mensagem: "Resposta inválida do host (porta SOCKS).", cmd: "conectar" };
     }
-    definirEstado({ ativo: r.id ?? String(id), socks_port: porta, subnets: r.subnets });
+    definirEstado({ ativo: r.id ?? String(id), socks_port: porta, subnets: r.subnets, excluir: r.excluir });
     aviso = null;
     await salvar();
     await aplicar();
@@ -252,7 +259,12 @@ function reidratar() {
     const r = await comPorta(() => enviar({ cmd: "status" }, 15000));
     if (estado.ativo !== alvo) return;
     if (r.ok && r.ativo === alvo) {
-      definirEstado({ ativo: alvo, socks_port: r.socks_port ?? estado.socks_port, subnets: r.subnets ?? estado.subnets });
+      definirEstado({
+        ativo: alvo,
+        socks_port: r.socks_port ?? estado.socks_port,
+        subnets: r.subnets ?? estado.subnets,
+        excluir: r.excluir ?? estado.excluir,
+      });
       if (!aplicado) await aplicar();
     } else {
       await encerrar(r.ok ? "O túnel não está mais ativo no host." : r.mensagem);

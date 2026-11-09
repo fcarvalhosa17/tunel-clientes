@@ -1,6 +1,6 @@
 # tunel-clientes
 
-Extensão para Chrome e Brave que abre, com um clique, um túnel SSH até o servidor de um cliente e manda para ele **só** o tráfego das sub-redes desse cliente. Qualquer IP de aparelho da rede do cliente abre direto no navegador.
+Extensão para Chrome e Brave que abre, com um clique, um túnel SSH até o servidor de um cliente (alcançado pela VPN, faixa `10.255.x.x`). Com o cliente selecionado, **qualquer IP** digitado no navegador vai pelo túnel e sai da rede dele, já que os IPs internos variam de cliente para cliente. Só a faixa da VPN (`10.255.0.0/16`) e o `127.0.0.1` ficam de fora.
 
 - Um cliente ativo por vez. Conectar outro fecha o túnel atual.
 - Login padrão: usuário `cam` com senha, a mesma para todos os clientes.
@@ -55,13 +55,17 @@ O arquivo é `%APPDATA%\tunel-clientes\clientes.json`. Os campos que um cliente 
 ```json
 {
   "defaults": { "user": "cam", "port": 22, "auth": "senha", "identity_file": null,
-                "socks_port": 1080, "idle_minutes": 30 },
+                "socks_port": 1080, "idle_minutes": 30,
+                "subnets": ["0.0.0.0/0"], "excluir": ["10.255.0.0/16"] },
   "clientes": [
-    { "id": "ufabc", "nome": "UFABC", "host": "10.0.0.1",
-      "subnets": ["192.168.10.0/24", "10.20.0.0/16"], "tags": ["fone-rnp"] }
+    { "id": "ufabc", "nome": "UFABC", "host": "10.255.0.1", "tags": ["fone-rnp"] }
   ]
 }
 ```
+
+- `subnets`: o que vai pelo túnel. O padrão `0.0.0.0/0` manda qualquer IP, então em geral não precisa preencher por cliente. Se quiser limitar um cliente, liste as redes dele.
+- `excluir`: o que nunca vai pelo túnel, mesmo dentro de `subnets`. O padrão é a faixa da VPN, `10.255.0.0/16`, para os servidores dos clientes continuarem acessíveis direto. O `127.0.0.0/8` fica sempre de fora.
+- Enquanto um cliente está conectado, os IPs da sua própria rede local (por exemplo, o roteador de casa) também vão pelo túnel. Desconecte para voltar ao normal, ou acrescente sua rede em `excluir`.
 
 O host relê o arquivo a cada comando, então basta reabrir o popup depois de editar.
 
@@ -71,10 +75,10 @@ Exporte a planilha como CSV (separado por vírgula, UTF-8) com estas colunas:
 
 ```
 id,nome,host,port,user,auth,identity_file,subnets,tags
-ufabc,UFABC,10.0.0.1,22,,,,192.168.10.0/24;10.20.0.0/16,fone-rnp
+ufabc,UFABC,10.255.0.1,22,,,,,fone-rnp
 ```
 
-`subnets` e `tags` aceitam vários valores separados por `;`. Colunas vazias herdam de `defaults`. Depois rode:
+`subnets` e `tags` aceitam vários valores separados por `;`. Colunas vazias herdam de `defaults` (com `subnets` vazia, o cliente usa qualquer IP). Depois rode:
 
 ```powershell
 python tools\csv_para_json.py clientes.csv "$env:APPDATA\tunel-clientes\clientes.json"
@@ -89,9 +93,8 @@ Coloque `"senha_propria": true` no cliente. A senha dele fica numa credencial se
 ### Chave SSH em clientes específicos
 
 ```json
-{ "id": "exemplo-chave", "nome": "Cliente com chave", "host": "10.0.0.2",
-  "auth": "chave", "identity_file": "C:\\Users\\SEU_USUARIO\\.ssh\\id_ed25519",
-  "subnets": ["10.1.0.0/16"] }
+{ "id": "exemplo-chave", "nome": "Cliente com chave", "host": "10.255.0.2",
+  "auth": "chave", "identity_file": "C:\\Users\\SEU_USUARIO\\.ssh\\id_ed25519" }
 ```
 
 Com `identity_file` nulo, o host tenta o agente (somente Pageant no Windows) e as chaves padrão em `%USERPROFILE%\.ssh` (`id_ed25519`, `id_ecdsa`, `id_rsa`). Veja as limitações abaixo.
@@ -101,8 +104,8 @@ Com `identity_file` nulo, o host tenta o agente (somente Pageant no Windows) e a
 - ssh-agent: só o Pageant é suportado. O agente do OpenSSH do Windows (pipe) não é lido pelo paramiko.
 - Chave privada com passphrase não é suportada (o cliente fica com erro de autenticação). Use chave sem passphrase ou Pageant.
 - Login por senha usa só o método `password`. `keyboard-interactive` não é suportado.
-- O PAC roteia só endereços digitados como IP literal dentro das sub-redes do cliente. Nomes (DNS) vão direto.
-- O proxy SOCKS local (sem senha, só em 127.0.0.1) aceita apenas destinos IPv4 dentro das `subnets` do cliente ativo. Pedido por nome de domínio ou para fora dessas redes é recusado, para que outro programa ou outro usuário da máquina não use o túnel como ponte para o resto da rede do cliente.
+- O PAC roteia só endereços digitados como IP literal (dentro de `subnets` e fora de `excluir`). Nomes (DNS) vão direto.
+- O proxy SOCKS local (sem senha, só em 127.0.0.1) segue a mesma regra: aceita só destinos IPv4 dentro de `subnets` e fora de `excluir`, e recusa pedido por nome de domínio.
 - Um cliente por vez: conectar outro fecha o túnel ativo.
 - O túnel fecha sozinho após `idle_minutes` sem atividade da extensão (padrão 30) e o popup é avisado.
 - Só Windows nesta fase.
@@ -124,4 +127,5 @@ O log do host fica em `%APPDATA%\tunel-clientes\host.log` (sem senha e sem conte
 - **Porta 1080 ocupada:** outro programa usa a porta. Mude `socks_port` em `defaults` (ou no cliente) para uma porta livre, como 1081.
 - **Outra extensão de proxy ativa:** o popup avisa quando outra extensão controla o proxy. Desative essa extensão enquanto usa o túnel.
 - **"Specified native messaging host not found" ou "Access forbidden":** rode o instalador de novo e confira se o ID da extensão é o ID fixo acima.
-- **Só IPs:** o proxy desvia endereços digitados como IP dentro das sub-redes do cliente. Nomes (DNS) vão direto.
+- **Só IPs:** o proxy desvia endereços digitados como IP. Nomes (DNS) vão direto.
+- **Um IP da VPN (`10.255.x.x`) não abre pelo túnel:** é proposital, ele vai direto pela VPN. Para mudar, edite `excluir`.

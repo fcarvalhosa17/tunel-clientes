@@ -13,6 +13,8 @@ USER_FALLBACK = "cam"
 DEFAULTS_PADRAO = {
     "user": USER_FALLBACK, "port": 22, "auth": "senha",
     "identity_file": None, "socks_port": 1080, "idle_minutes": 30,
+    # com o cliente selecionado, qualquer IP vai pelo tunel, menos a faixa da VPN
+    "subnets": ["0.0.0.0/0"], "excluir": ["10.255.0.0/16"],
 }
 
 
@@ -69,7 +71,10 @@ def carregar():
         ef = {**defaults, **c}
         ef["id"] = cid
         ef["nome"] = c.get("nome") or cid
-        ef["subnets"] = list(c.get("subnets") or [])
+        for k in ("subnets", "excluir"):
+            if not isinstance(ef[k], list):
+                raise _invalido(f"cliente {cid}: '{k}' deve ser lista.")
+            ef[k] = [str(x) for x in ef[k]]
         ef["tags"] = list(c.get("tags") or [])
         ef["senha_propria"] = bool(c.get("senha_propria", False))
         _normalizar_numeros(ef, f"cliente {cid}")

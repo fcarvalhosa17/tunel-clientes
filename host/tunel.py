@@ -178,16 +178,10 @@ class Tunel:
         self.id = cliente["id"]
         self.socks_port = cliente["socks_port"]
         self.subnets = cliente["subnets"]
-        # SOCKS so libera destino dentro destas redes (outro processo local nao usa o tunel como ponte livre)
-        self._redes = []
-        for s in self.subnets:
-            try:
-                rede = ipaddress.IPv4Network(s, strict=False)
-                if rede.prefixlen == 0:  # /0 liberaria tudo; a extensao tambem recusa
-                    raise ValueError
-                self._redes.append(rede)
-            except ValueError:
-                log.warning("subnet inválida ignorada id=%s subnet=%s", self.id, s)
+        self.excluir = cliente["excluir"]
+        # SOCKS so libera IPv4 dentro de subnets e fora de excluir; loopback nunca
+        self._redes = self._redes_de(self.subnets)
+        self._fora = self._redes_de(self.excluir) + [ipaddress.IPv4Network("127.0.0.0/8")]
         self._idle = cliente["idle_minutes"] * 60
         self._transport, self._srv, self._ao_encerrar = transport, srv, ao_encerrar
         self._ult_ping = time.monotonic()
@@ -197,6 +191,19 @@ class Tunel:
         threading.Thread(target=self._aceitar, daemon=True).start()
         threading.Thread(target=self._vigiar, daemon=True).start()
         log.info("túnel ativo id=%s socks=%s", self.id, self.socks_port)
+
+    def _redes_de(self, lista):
+        redes = []
+        for s in lista:
+            try:
+                redes.append(ipaddress.IPv4Network(s, strict=False))
+            except ValueError:
+                log.warning("rede inválida ignorada id=%s rede=%s", self.id, s)
+        return redes
+
+    def _permitido(self, ip):
+        ip = ipaddress.IPv4Address(ip)
+        return any(ip in r for r in self._redes) and not any(ip in r for r in self._fora)
 
     def ping(self):
         self._ult_ping = time.monotonic()
@@ -276,8 +283,8 @@ class Tunel:
             if cmd != 1:
                 cs.sendall(_resp(0x07))
                 return
-            if not any(ipaddress.IPv4Address(host) in r for r in self._redes):
-                log.info("SOCKS recusado fora das subnets destino=%s:%s", host, porta)
+            if not self._permitido(host):
+                log.info("SOCKS recusado fora das redes do cliente destino=%s:%s", host, porta)
                 cs.sendall(_resp(0x02))  # 0x02 = proibido pelas regras
                 return
             try:

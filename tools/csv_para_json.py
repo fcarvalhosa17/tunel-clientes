@@ -8,7 +8,8 @@ import json
 import sys
 
 DEFAULTS = {"user": "cam", "port": 22, "auth": "senha", "identity_file": None,
-            "socks_port": 1080, "idle_minutes": 30}
+            "socks_port": 1080, "idle_minutes": 30,
+            "subnets": ["0.0.0.0/0"], "excluir": ["10.255.0.0/16"]}
 
 
 def lista(v):
