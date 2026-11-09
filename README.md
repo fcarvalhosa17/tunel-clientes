@@ -20,7 +20,10 @@ Navegador dedicado para abrir aparelhos da rede dos clientes. Você escolhe o cl
 3. Selecione o cliente e clique em **Conectar** (ou dê dois cliques).
 4. Digite o IP do aparelho na barra de endereço, por exemplo `192.168.0.10` ou `https://192.168.0.10:8443`.
 
-Com o botão direito num cliente: **Conectar**, **Editar**, **Esquecer chave do servidor** e **Remover**.
+Com o botão direito num cliente: **Conectar**, **Editar**, **Senha própria**, **Esquecer chave do servidor** e **Remover**.
+
+- **Cores:** cliente conectado em verde (● e negrito), com erro em vermelho (✖), os demais em preto. O rodapé repete o estado da conexão.
+- **Histórico:** cada cliente guarda os últimos 30 endereços abertos. Eles aparecem como sugestão ao digitar e no botão **Histórico**, que também limpa a lista do cliente.
 
 ### O que vai pelo túnel
 
@@ -71,7 +74,7 @@ ufabc,UFABC,10.255.0.1,,,,,,fone-rnp
 ### Login por cliente
 
 - **Usuário próprio:** preencha **Usuário SSH** no cadastro do cliente.
-- **Senha própria:** marque **Este cliente usa senha própria** e digite a senha. Ela fica no cofre como `tunel-clientes:<id>`. Se você trocar o id, cadastre a senha de novo.
+- **Senha própria:** botão direito no cliente, **Senha própria**, ou no cadastro, marcando **Este cliente usa senha própria**. A senha padrão continua valendo para os outros clientes. **Voltar à senha padrão** apaga a senha própria. Ela fica no cofre como `tunel-clientes:<id>`. Se você trocar o id, cadastre a senha de novo.
 - **Chave SSH:** escolha **Chave SSH** em Autenticação e informe o arquivo. Sem arquivo, o app tenta o ssh-agent e as chaves padrão em `~/.ssh`. Chave com passphrase não é suportada.
 
 ## Segurança

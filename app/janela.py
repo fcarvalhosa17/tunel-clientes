@@ -1,12 +1,13 @@
 """Janela principal: lista de clientes a esquerda, abas de navegacao a direita."""
 import ipaddress
+import json
 import logging
 import threading
 
-from PySide6.QtCore import QObject, QSettings, Qt, QTimer, Signal
+from PySide6.QtCore import QObject, QSettings, QStringListModel, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QFont, QKeySequence
-from PySide6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu,
-                               QMessageBox, QPushButton, QSplitter, QTabWidget, QToolBar, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QCompleter, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu,
+                               QMessageBox, QPushButton, QSplitter, QTabWidget, QToolBar, QToolButton, QVBoxLayout, QWidget)
 
 import config
 import dialogos
@@ -86,6 +87,19 @@ class Janela(QMainWindow):
             a.triggered.connect(acao)
             barra.addAction(a)
         barra.addWidget(self.endereco)
+        # historico de enderecos do cliente conectado: sugestoes ao digitar + menu
+        self.modelo_hist = QStringListModel(self)
+        sugestoes = QCompleter(self.modelo_hist, self)
+        sugestoes.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        sugestoes.setFilterMode(Qt.MatchFlag.MatchContains)
+        self.endereco.setCompleter(sugestoes)
+        bt_hist = QToolButton()
+        bt_hist.setText("Histórico")
+        bt_hist.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        menu_hist = QMenu(bt_hist)
+        menu_hist.aboutToShow.connect(lambda: self._menu_historico(menu_hist))
+        bt_hist.setMenu(menu_hist)
+        barra.addWidget(bt_hist)
         nova = QAction("+ Aba", self)
         nova.setShortcut(QKeySequence.StandardKey.AddTab)
         nova.triggered.connect(lambda: self.abrir_aba() and self.endereco.setFocus())
@@ -102,17 +116,12 @@ class Janela(QMainWindow):
         divisor.addWidget(lateral)
         divisor.addWidget(direita)
         divisor.setSizes([300, 980])
-        # faixa de estado da conexao no topo: verde conectado, preto desconectado, vermelho erro
+        self.setCentralWidget(divisor)
+        # estado da conexao no rodape (verde conectado, preto desconectado, vermelho erro);
+        # o mesmo esquema de cor vale para o cliente na lista
         self.estado = QLabel()
-        self.estado.setWordWrap(True)
-        self.estado.setMargin(8)
-        central = QWidget()
-        topo = QVBoxLayout(central)
-        topo.setContentsMargins(0, 0, 0, 0)
-        topo.setSpacing(0)
-        topo.addWidget(self.estado)
-        topo.addWidget(divisor)
-        self.setCentralWidget(central)
+        self.statusBar().addPermanentWidget(self.estado)
+        self.erro_id = self.conectando_id = None
         self._estado("● Desconectado", "neutro")
         if self.prefs.value("geometria"):
             self.restoreGeometry(self.prefs.value("geometria"))
@@ -129,8 +138,18 @@ class Janela(QMainWindow):
             self.statusBar().showMessage(e.mensagem)
         self._render()
 
+    # QSettings devolve texto (nao lista) quando ha um item so: guarda listas como JSON
+    def _lista(self, chave):
+        try:
+            return [str(x) for x in json.loads(self.prefs.value(chave) or "[]")]
+        except (TypeError, ValueError):
+            return []
+
+    def _guardar_lista(self, chave, lista):
+        self.prefs.setValue(chave, json.dumps(lista))
+
     def _recentes(self):
-        return [str(x) for x in (self.prefs.value("recentes") or [])]
+        return self._lista("recentes")
 
     def _render(self):
         q = self.busca.text().strip().lower()
@@ -142,14 +161,16 @@ class Janela(QMainWindow):
         for c in sorted(self.clientes.values(), key=ordem):
             if q and q not in " ".join([c["nome"], c["id"], c["host"], *c["tags"]]).lower():
                 continue
-            it = QListWidgetItem(("● " if c["id"] == ativa else "") + f"{c['nome']}   ({c['host']})")
+            marca = {ativa: "● ", self.conectando_id: "◌ ", self.erro_id: "✖ "}.get(c["id"], "")
+            it = QListWidgetItem(marca + f"{c['nome']}   ({c['host']})")
             it.setData(Qt.ItemDataRole.UserRole, c["id"])
             it.setToolTip(f"id: {c['id']}\nusuário: {c['user'] or '(padrão não definido)'}")
-            if c["id"] == ativa:
+            cor = CORES["ok"] if c["id"] == ativa else CORES["erro"] if c["id"] == self.erro_id else None
+            if cor:
                 f = QFont(it.font())
                 f.setBold(True)
                 it.setFont(f)
-                it.setForeground(QColor(CORES["ok"]))
+                it.setForeground(QColor(cor))
             self.lista.addItem(it)
             if c["id"] in (atual, ativa):
                 self.lista.setCurrentItem(it)
@@ -184,6 +205,11 @@ class Janela(QMainWindow):
         menu = QMenu(self)
         menu.addAction("Conectar", lambda: self.conectar(cid))
         menu.addAction("Editar…", lambda: self._editar_cliente(cid))
+        if self.clientes.get(cid, {}).get("senha_propria"):
+            menu.addAction("Trocar senha própria…", lambda: self._senha_propria(cid))
+            menu.addAction("Voltar à senha padrão", lambda: self._senha_padrao(cid))
+        else:
+            menu.addAction("Senha própria (diferente da padrão)…", lambda: self._senha_propria(cid))
         menu.addAction("Esquecer chave do servidor", lambda: self._esquecer_chave(cid))
         menu.addSeparator()
         menu.addAction("Remover", lambda: self._remover_cliente(cid))
@@ -218,6 +244,35 @@ class Janela(QMainWindow):
             QMessageBox.warning(self, "Remover cliente", e.mensagem)
         self.carregar_lista()
 
+    def _marcar_propria(self, cid, propria):
+        dados = dict(config.ler_cliente(cid), senha_propria=propria)
+        config.salvar_cliente(dados, cid)
+
+    def _senha_propria(self, cid):
+        """Senha so deste cliente, no cofre como tunel-clientes:<id>; a padrao continua valendo para os outros."""
+        nome = self.clientes.get(cid, {}).get("nome", cid)
+        try:
+            ja_era = self.clientes.get(cid, {}).get("senha_propria")
+            if not ja_era:
+                self._marcar_propria(cid, True)
+            if not dialogos.pedir_senha_cliente(self, cid, nome) and not ja_era:
+                self._marcar_propria(cid, False)  # cancelou: continua na padrao
+                return
+        except Erro as e:
+            return QMessageBox.warning(self, "Senha própria", e.mensagem)
+        self.carregar_lista()
+        self.statusBar().showMessage(f"{nome} agora usa senha própria (vale na próxima conexão).", 8000)
+
+    def _senha_padrao(self, cid):
+        nome = self.clientes.get(cid, {}).get("nome", cid)
+        try:
+            config.apagar_senha(cid)  # antes de desmarcar: a credencial depende do flag
+            self._marcar_propria(cid, False)
+        except Erro as e:
+            return QMessageBox.warning(self, "Senha padrão", e.mensagem)
+        self.carregar_lista()
+        self.statusBar().showMessage(f"{nome} voltou a usar a senha padrão.", 8000)
+
     def _esquecer_chave(self, cid):
         c = self.clientes.get(cid)
         if not c:
@@ -242,6 +297,8 @@ class Janela(QMainWindow):
         self.ocupado = True
         self._botoes()
         self.lista.setEnabled(False)
+        self.erro_id, self.conectando_id = None, cid
+        self._render()
         self._estado(f"◌ Conectando a {nome}…", "neutro")
 
         def trabalhar():
@@ -258,20 +315,23 @@ class Janela(QMainWindow):
 
     def _fim_tentativa(self):
         self.ocupado = False
+        self.conectando_id = None
         self.lista.setEnabled(True)
         self._render()
 
     def _conectado(self, cid):
         c = self.clientes.get(cid, {"nome": cid})
         recentes = [cid, *[x for x in self._recentes() if x != cid]][:5]
-        self.prefs.setValue("recentes", recentes)
+        self._guardar_lista("recentes", recentes)
+        self.modelo_hist.setStringList(self._lista(f"historico/{cid}"))
         self._sessao_limpa()
         self.setWindowTitle(f"Tunel Clientes — {c['nome']}")
-        self._estado(f"● Conectado a {c['nome']} ({c.get('host', '')}). Digite o IP do aparelho na barra de endereço.", "ok")
+        self._estado(f"● Conectado a {c['nome']} ({c.get('host', '')})", "ok")
         self._fim_tentativa()
         self.endereco.setFocus()
 
     def _falhou(self, e, cid):
+        self.erro_id = cid
         self._fim_tentativa()
         self.setWindowTitle("Tunel Clientes")
         c = self.clientes.get(cid, {"nome": cid, "senha_propria": False})
@@ -296,18 +356,21 @@ class Janela(QMainWindow):
         self._sessao_limpa()
         self.setWindowTitle("Tunel Clientes")
         self._estado("● Desconectado", "neutro")
+        self.modelo_hist.setStringList([])
         self._render()
 
     def _encerrado(self, cid, motivo):
         nome = self.clientes.get(cid, {}).get("nome", cid)
+        self.erro_id = cid
         self._sessao_limpa()
         self.setWindowTitle("Tunel Clientes")
         self._estado(f"✖ Túnel de {nome} {MOTIVOS.get(motivo, 'encerrado')}. Desconectado.", "erro")
+        self.modelo_hist.setStringList([])
         self._render()
 
     def _estado(self, texto, tipo):
         self.estado.setText(texto)
-        self.estado.setStyleSheet(f"background: {CORES[tipo]}; color: white; font-weight: bold;")
+        self.estado.setStyleSheet(f"color: {CORES[tipo]}; font-weight: bold; padding: 0 6px;")
 
     # ------------------------------------------------------------ abas
     def _sessao_limpa(self):
@@ -332,10 +395,47 @@ class Janela(QMainWindow):
         return aba
 
     def _carregou(self, aba, ok):
+        if ok:
+            self._lembrar_endereco(aba.url())
         alternativa, aba.alternativa = aba.alternativa, None
         if not ok and alternativa:
             self.statusBar().showMessage(f"Sem resposta em http; tentando {alternativa.toString()}", 8000)
             aba.load(alternativa)
+
+    # ------------------------------------------------------------ historico de enderecos por cliente
+    def _lembrar_endereco(self, url):
+        con = self.gerente.ativa
+        try:
+            ipaddress.IPv4Address(url.host())
+        except ValueError:
+            return
+        if not con:
+            return
+        porta = f":{url.port()}" if url.port() != -1 else ""
+        item = f"{url.scheme()}://{url.host()}{porta}"
+        chave = f"historico/{con.id}"
+        hist = [item, *[x for x in self._lista(chave) if x != item]][:30]  # ponytail: 30 por cliente
+        self._guardar_lista(chave, hist)
+        self.modelo_hist.setStringList(hist)
+
+    def _menu_historico(self, menu):
+        menu.clear()
+        con = self.gerente.ativa
+        if not con:
+            menu.addAction("Conecte um cliente para ver o histórico dele").setEnabled(False)
+            return
+        hist = self._lista(f"historico/{con.id}")
+        if not hist:
+            menu.addAction(f"Nenhum endereço aberto em {con.nome} ainda").setEnabled(False)
+            return
+        for h in hist:
+            menu.addAction(h, lambda h=h: (self.endereco.setText(h), self.navegar()))
+        menu.addSeparator()
+        menu.addAction(f"Limpar histórico de {con.nome}", lambda: self._limpar_historico(con.id))
+
+    def _limpar_historico(self, cid):
+        self.prefs.remove(f"historico/{cid}")
+        self.modelo_hist.setStringList([])
 
     def _titulo(self, aba, titulo):
         i = self.abas.indexOf(aba)
