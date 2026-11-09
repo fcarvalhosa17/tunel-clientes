@@ -4,7 +4,7 @@ import logging
 import threading
 
 from PySide6.QtCore import QObject, QSettings, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QFont, QKeySequence
+from PySide6.QtGui import QAction, QColor, QFont, QKeySequence
 from PySide6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu,
                                QMessageBox, QPushButton, QSplitter, QTabWidget, QToolBar, QVBoxLayout, QWidget)
 
@@ -15,6 +15,7 @@ from config import Erro
 from navegador import Aba, novo_perfil, url_do_texto
 
 log = logging.getLogger("janela")
+CORES = {"ok": "#15803d", "neutro": "#111111", "erro": "#b91c1c"}
 MOTIVOS = {"ociosidade": "encerrado por ociosidade", "queda": "a conexão com o cliente caiu"}
 
 
@@ -59,8 +60,6 @@ class Janela(QMainWindow):
         bt_novo, bt_config = QPushButton("Novo cliente"), QPushButton("Configurações")
         bt_novo.clicked.connect(self._novo_cliente)
         bt_config.clicked.connect(lambda: self.configuracoes())
-        self.estado = QLabel("Nenhum cliente conectado.")
-        self.estado.setWordWrap(True)
         linha = QHBoxLayout()
         linha.addWidget(self.bt_conectar)
         linha.addWidget(bt_novo)
@@ -68,7 +67,6 @@ class Janela(QMainWindow):
         col.addWidget(self.lista)
         col.addLayout(linha)
         col.addWidget(bt_config)
-        col.addWidget(self.estado)
 
         # --- navegador
         direita = QWidget()
@@ -104,7 +102,18 @@ class Janela(QMainWindow):
         divisor.addWidget(lateral)
         divisor.addWidget(direita)
         divisor.setSizes([300, 980])
-        self.setCentralWidget(divisor)
+        # faixa de estado da conexao no topo: verde conectado, preto desconectado, vermelho erro
+        self.estado = QLabel()
+        self.estado.setWordWrap(True)
+        self.estado.setMargin(8)
+        central = QWidget()
+        topo = QVBoxLayout(central)
+        topo.setContentsMargins(0, 0, 0, 0)
+        topo.setSpacing(0)
+        topo.addWidget(self.estado)
+        topo.addWidget(divisor)
+        self.setCentralWidget(central)
+        self._estado("● Desconectado", "neutro")
         if self.prefs.value("geometria"):
             self.restoreGeometry(self.prefs.value("geometria"))
 
@@ -117,7 +126,7 @@ class Janela(QMainWindow):
             self.clientes = config.carregar()[1]
         except Erro as e:
             self.clientes = {}
-            self._estado(e.mensagem, erro=True)
+            self.statusBar().showMessage(e.mensagem)
         self._render()
 
     def _recentes(self):
@@ -140,6 +149,7 @@ class Janela(QMainWindow):
                 f = QFont(it.font())
                 f.setBold(True)
                 it.setFont(f)
+                it.setForeground(QColor(CORES["ok"]))
             self.lista.addItem(it)
             if c["id"] in (atual, ativa):
                 self.lista.setCurrentItem(it)
@@ -192,7 +202,7 @@ class Janela(QMainWindow):
         if dlg.exec():
             self.carregar_lista()
             if self.gerente.ativa and self.gerente.ativa.id == cid:
-                self._estado("Alterações valem a partir da próxima conexão.")
+                self.statusBar().showMessage("Alterações valem a partir da próxima conexão.", 8000)
 
     def _remover_cliente(self, cid):
         nome = self.clientes.get(cid, {}).get("nome", cid)
@@ -217,7 +227,7 @@ class Janela(QMainWindow):
                  "Na próxima conexão a chave nova será aceita e gravada.")
         if QMessageBox.question(self, "Esquecer chave do servidor", aviso) == QMessageBox.StandardButton.Yes:
             hostkeys.esquecer(c["host"], c["port"])
-            self._estado(f"Chave do servidor de {c['nome']} esquecida.")
+            self.statusBar().showMessage(f"Chave do servidor de {c['nome']} esquecida.", 8000)
 
     def configuracoes(self, aviso=None):
         dlg = dialogos.Configuracoes(self, aviso)
@@ -232,7 +242,7 @@ class Janela(QMainWindow):
         self.ocupado = True
         self._botoes()
         self.lista.setEnabled(False)
-        self._estado(f"Conectando a {nome}…")
+        self._estado(f"◌ Conectando a {nome}…", "neutro")
 
         def trabalhar():
             try:
@@ -257,7 +267,7 @@ class Janela(QMainWindow):
         self.prefs.setValue("recentes", recentes)
         self._sessao_limpa()
         self.setWindowTitle(f"Tunel Clientes — {c['nome']}")
-        self._estado(f"Conectado a {c['nome']}. Digite o IP do aparelho na barra de endereço.")
+        self._estado(f"● Conectado a {c['nome']} ({c.get('host', '')}). Digite o IP do aparelho na barra de endereço.", "ok")
         self._fim_tentativa()
         self.endereco.setFocus()
 
@@ -265,7 +275,7 @@ class Janela(QMainWindow):
         self._fim_tentativa()
         self.setWindowTitle("Tunel Clientes")
         c = self.clientes.get(cid, {"nome": cid, "senha_propria": False})
-        self._estado(e.mensagem, erro=True)
+        self._estado(f"✖ Erro ao conectar a {c['nome']}: {e.mensagem}", "erro")
         if e.codigo == "usuario_nao_definido" or (e.codigo == "senha_nao_cadastrada" and not c.get("senha_propria")):
             self.configuracoes("Cadastre seu login SSH para conectar.")
             if config.tem_senha():
@@ -285,19 +295,19 @@ class Janela(QMainWindow):
         self.gerente.desconectar()
         self._sessao_limpa()
         self.setWindowTitle("Tunel Clientes")
-        self._estado("Nenhum cliente conectado.")
+        self._estado("● Desconectado", "neutro")
         self._render()
 
     def _encerrado(self, cid, motivo):
         nome = self.clientes.get(cid, {}).get("nome", cid)
         self._sessao_limpa()
         self.setWindowTitle("Tunel Clientes")
-        self._estado(f"Túnel de {nome} {MOTIVOS.get(motivo, 'encerrado')}.", erro=True)
+        self._estado(f"✖ Túnel de {nome} {MOTIVOS.get(motivo, 'encerrado')}. Desconectado.", "erro")
         self._render()
 
-    def _estado(self, texto, erro=False):
+    def _estado(self, texto, tipo):
         self.estado.setText(texto)
-        self.estado.setStyleSheet("color: #b91c1c;" if erro else "")
+        self.estado.setStyleSheet(f"background: {CORES[tipo]}; color: white; font-weight: bold;")
 
     # ------------------------------------------------------------ abas
     def _sessao_limpa(self):
@@ -316,8 +326,16 @@ class Janela(QMainWindow):
         i = self.abas.addTab(aba, "Nova aba")
         aba.titleChanged.connect(lambda t, a=aba: self._titulo(a, t))
         aba.urlChanged.connect(lambda *_: self._sincronizar_endereco())
+        aba.loadFinished.connect(lambda ok, a=aba: self._carregou(a, ok))
+        aba.alternativa = None  # https a tentar se o http falhar
         self.abas.setCurrentIndex(i)
         return aba
+
+    def _carregou(self, aba, ok):
+        alternativa, aba.alternativa = aba.alternativa, None
+        if not ok and alternativa:
+            self.statusBar().showMessage(f"Sem resposta em http; tentando {alternativa.toString()}", 8000)
+            aba.load(alternativa)
 
     def _titulo(self, aba, titulo):
         i = self.abas.indexOf(aba)
@@ -340,18 +358,26 @@ class Janela(QMainWindow):
         self.endereco.setText("" if url in ("", "about:blank") else url)
 
     def navegar(self):
-        url = url_do_texto(self.endereco.text())
+        texto = self.endereco.text().strip()
+        url = url_do_texto(texto)
         host = url.host()
         try:
             ip = ipaddress.IPv4Address(host)
         except ValueError:
             ip = None
         if ip is None:
-            self._estado("Digite o IP do aparelho. Nomes não passam pelo túnel.", erro=True)
+            self.statusBar().showMessage("Digite o IP do aparelho. Nomes não passam pelo túnel.", 8000)
         elif not self.gerente.ativa and not self._fora_do_tunel(ip):
-            self._estado("Conecte um cliente antes de abrir um aparelho.", erro=True)
+            self.statusBar().showMessage("Conecte um cliente antes de abrir um aparelho.", 8000)
             return
-        (self._aba() or self.abrir_aba()).load(url)
+        aba = self._aba() or self.abrir_aba()
+        # sem http:// ou https:// digitado: tenta http e, se nao responder, https
+        aba.alternativa = None
+        if "://" not in texto:
+            alternativa = url_do_texto(texto)
+            alternativa.setScheme("https")
+            aba.alternativa = alternativa
+        aba.load(url)
 
     @staticmethod
     def _fora_do_tunel(ip):

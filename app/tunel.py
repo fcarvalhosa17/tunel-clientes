@@ -258,10 +258,16 @@ class Socks:
             if atyp == 1:
                 host = socket.inet_ntoa(_ler(cs, 4))
             elif atyp == 3:
-                # ponytail: dominio recusado (nao da para checar a rede de um nome resolvido no servidor)
-                _ler(cs, _ler(cs, 1)[0] + 2)
-                cs.sendall(_resp(0x02))
-                return
+                # o Chromium manda ate o IP digitado como "dominio"; nome de verdade e recusado
+                # (nao da para checar a rede de um nome resolvido no servidor)
+                host = _ler(cs, _ler(cs, 1)[0]).decode("ascii", "replace")
+                try:
+                    host = str(ipaddress.IPv4Address(host))
+                except ValueError:
+                    _ler(cs, 2)
+                    log.info("SOCKS recusado: nome em vez de IP (%s)", host)
+                    cs.sendall(_resp(0x02))
+                    return
             else:  # IPv6 e demais: nao suportado
                 if atyp == 4:
                     _ler(cs, 18)
