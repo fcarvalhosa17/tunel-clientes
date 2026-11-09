@@ -11,7 +11,19 @@
     .cliente { padding: 6px 0; border-bottom: 1px solid var(--borda); }
     .cliente .nome { min-width: 160px; }
     .cliente .linha input { width: auto; flex: 1; }
-    #lista-hostkey, #lista-propria { list-style: none; padding: 0; margin: var(--espaco) 0; }
+    #lista-clientes, #lista-propria { list-style: none; padding: 0; margin: var(--espaco) 0; }
+    .cliente .host { flex: 1; }
+    dialog { width: min(560px, calc(100vw - 32px)); border: 1px solid var(--borda); border-radius: var(--raio);
+             background: var(--bg); color: var(--texto); padding: 16px; }
+    dialog::backdrop { background: rgb(0 0 0 / 0.4); }
+    .campos { display: grid; grid-template-columns: 140px 1fr; gap: var(--espaco); align-items: center; }
+    .campos label { color: var(--texto-suave); }
+    .campos .dica { grid-column: 2; margin-top: -4px; }
+    select, textarea { font: inherit; color: inherit; width: 100%; padding: 6px 8px; border: 1px solid var(--borda);
+                       border-radius: var(--raio); background: var(--bg); }
+    .campos input[type="checkbox"] { width: auto; justify-self: start; }
+    .acoes { display: flex; gap: var(--espaco); justify-content: flex-end; margin-top: 16px; }
+    @media (max-width: 480px) { .campos { grid-template-columns: 1fr; } .campos .dica { grid-column: 1; } .cliente.linha { flex-wrap: wrap; } }
   </style>
 </head>
 <body>
@@ -31,10 +43,53 @@
   <h2>Senhas próprias por cliente</h2>
   <ul id="lista-propria"></ul>
 
-  <h2>Esquecer chave de host</h2>
-  <p class="suave">Use quando o equipamento do cliente foi trocado e o aviso de chave alterada for esperado.</p>
-  <input id="busca" type="search" placeholder="Buscar por nome, id ou tag" aria-label="Buscar cliente">
-  <ul id="lista-hostkey"></ul>
+  <h2>Clientes</h2>
+  <p class="suave">"Esquecer chave" serve para quando o servidor do cliente foi trocado e o aviso de chave alterada é esperado.</p>
+  <div class="linha">
+    <input id="busca" type="search" placeholder="Buscar por nome, id, endereço ou tag" aria-label="Buscar cliente">
+    <button id="novo" class="primario">Adicionar cliente</button>
+  </div>
+  <ul id="lista-clientes"></ul>
+
+  <dialog id="dlg" aria-labelledby="dlg-titulo">
+    <form id="form" method="dialog" novalidate>
+      <h2 id="dlg-titulo" style="margin-top:0">Cliente</h2>
+      <div class="campos">
+        <label for="f-id">Id</label>
+        <input id="f-id" name="id" required pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,63}" autocomplete="off">
+        <p class="suave dica">Curto e sem espaços, ex.: ufabc. Aparece no ícone quando conectado.</p>
+        <label for="f-nome">Nome</label>
+        <input id="f-nome" name="nome" autocomplete="off">
+        <label for="f-host">Endereço do servidor</label>
+        <input id="f-host" name="host" required placeholder="10.255.0.1" autocomplete="off">
+        <label for="f-port">Porta SSH</label>
+        <input id="f-port" name="port" inputmode="numeric" placeholder="padrão">
+        <label for="f-user">Usuário</label>
+        <input id="f-user" name="user" placeholder="padrão" autocomplete="off">
+        <label for="f-auth">Autenticação</label>
+        <select id="f-auth" name="auth">
+          <option value="">Padrão</option>
+          <option value="senha">Senha</option>
+          <option value="chave">Chave SSH</option>
+        </select>
+        <label for="f-identity">Arquivo da chave</label>
+        <input id="f-identity" name="identity_file" placeholder="C:\Users\...\.ssh\id_ed25519 (opcional)" autocomplete="off">
+        <label for="f-subnets">Redes pelo túnel</label>
+        <textarea id="f-subnets" name="subnets" rows="2" placeholder="Vazio = qualquer IP"></textarea>
+        <p class="suave dica">Uma por linha, ex.: 192.168.10.0/24. Deixe vazio para mandar qualquer IP.</p>
+        <label for="f-tags">Tags</label>
+        <input id="f-tags" name="tags" placeholder="separadas por vírgula" autocomplete="off">
+        <label for="f-propria">Senha própria</label>
+        <input id="f-propria" name="senha_propria" type="checkbox">
+        <p class="suave dica">Marque se este cliente não usa a senha padrão. A senha fica ligada ao id.</p>
+      </div>
+      <div id="msg-form" class="msg" role="status" aria-live="polite"></div>
+      <div class="acoes">
+        <button type="button" id="cancelar">Cancelar</button>
+        <button type="submit" class="primario">Salvar</button>
+      </div>
+    </form>
+  </dialog>
 
   <script src="comum.js"></script>
   <script src="options.js"></script>

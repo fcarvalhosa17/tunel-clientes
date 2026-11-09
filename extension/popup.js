@@ -136,3 +136,8 @@ $("form-ip").addEventListener("submit", (e) => {
   renderTopo();
   renderLista();
 })();
+
+$("gerenciar").addEventListener("click", (e) => {
+  e.preventDefault();
+  chrome.runtime.openOptionsPage();
+});

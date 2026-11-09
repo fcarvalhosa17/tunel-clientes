@@ -86,7 +86,9 @@ O arquivo é `%APPDATA%\tunel-clientes\clientes.json`. Os campos que um cliente 
 - `excluir`: o que nunca vai pelo túnel, mesmo dentro de `subnets`. O padrão é a faixa da VPN, `10.255.0.0/16`, para os servidores dos clientes continuarem acessíveis direto. O `127.0.0.0/8` fica sempre de fora.
 - Enquanto um cliente está conectado, os IPs da sua própria rede local (por exemplo, o roteador de casa) também vão pelo túnel. Desconecte para voltar ao normal, ou acrescente sua rede em `excluir`.
 
-O host relê o arquivo a cada comando, então basta reabrir o popup depois de editar.
+O jeito mais fácil de manter a lista é pela própria extensão: **Gerenciar clientes** no popup (ou **Opções**) abre a seção **Clientes**, com **Adicionar cliente**, **Editar**, **Esquecer chave** e **Remover**. Campos deixados em branco herdam de `defaults`, e campos que o formulário não mostra (como `excluir` ou `socks_port` de um cliente) são preservados na edição. Se você trocar o id de um cliente com senha própria, cadastre a senha de novo, porque ela fica ligada ao id.
+
+O host relê o arquivo a cada comando, então basta reabrir o popup depois de editar o arquivo à mão.
 
 ### Importar a planilha
 

@@ -1,6 +1,8 @@
 """clientes.json, defaults, e credenciais (keyring). Nenhuma senha e logada ou devolvida aqui."""
+import ipaddress
 import json
 import os
+import re
 
 import keyring
 import keyring.errors
@@ -45,18 +47,25 @@ def _normalizar_numeros(d, ctx):
         raise _invalido(f"{ctx}: 'auth' deve ser 'senha' ou 'chave'.")
 
 
-def carregar():
-    """-> (defaults efetivos, {id: cliente efetivo}). Relê o arquivo a cada chamada."""
+def _ler_bruto(faltando_ok=False):
     caminho = caminho_clientes()
     try:
         with open(caminho, encoding="utf-8-sig") as f:
             bruto = json.load(f)
     except FileNotFoundError:
+        if faltando_ok:
+            return {"defaults": {}, "clientes": []}
         raise ErroHost("clientes_json_invalido", f"Arquivo clientes.json não encontrado em {caminho}.")
     except (OSError, ValueError) as e:
         raise _invalido(str(e))
     if not isinstance(bruto, dict) or not isinstance(bruto.get("clientes"), list):
         raise _invalido("esperado objeto com a lista 'clientes'.")
+    return bruto
+
+
+def carregar():
+    """-> (defaults efetivos, {id: cliente efetivo}). Relê o arquivo a cada chamada."""
+    bruto = _ler_bruto()
     if not isinstance(bruto.get("defaults", {}), dict):
         raise _invalido("'defaults' deve ser objeto.")
     defaults = {**DEFAULTS_PADRAO, **bruto.get("defaults", {})}
@@ -87,6 +96,112 @@ def obter_cliente(cid):
     if cliente is None:
         raise ErroHost("cliente_nao_encontrado", f"Cliente '{cid}' não existe no clientes.json.")
     return cliente
+
+
+# --- edicao de clientes pela extensao ---
+
+ID_OK = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+# campos que o formulario controla; os demais (excluir, socks_port...) sao preservados na edicao
+GERENCIADOS = ("id", "nome", "host", "port", "user", "auth", "identity_file", "subnets", "tags", "senha_propria")
+
+
+def _cliente_valido(d):
+    def erro(m):
+        return ErroHost("cliente_invalido", m)
+
+    if not isinstance(d, dict):
+        raise erro("Dados do cliente inválidos.")
+    txt = lambda k: str(d.get(k) or "").strip()
+    c = {"id": txt("id")}
+    if not ID_OK.match(c["id"]):
+        raise erro("Id inválido: use letras, números, ponto, hífen ou sublinhado (até 64, sem espaço).")
+    if txt("nome"):
+        c["nome"] = txt("nome")
+    c["host"] = txt("host")
+    if not c["host"] or any(ch.isspace() for ch in c["host"]):
+        raise erro("Informe o endereço do servidor (IP ou nome), sem espaços.")
+    if txt("port"):
+        try:
+            c["port"] = int(txt("port"))
+        except ValueError:
+            raise erro("Porta deve ser número.")
+        if not 1 <= c["port"] <= 65535:
+            raise erro("Porta fora de 1-65535.")
+    for k in ("user", "identity_file"):
+        if txt(k):
+            c[k] = txt(k)
+    if txt("auth"):
+        if txt("auth") not in ("senha", "chave"):
+            raise erro("Autenticação deve ser 'senha' ou 'chave'.")
+        c["auth"] = txt("auth")
+    redes = []
+    for s in d.get("subnets") or []:
+        try:
+            redes.append(str(ipaddress.IPv4Network(str(s).strip(), strict=False)))
+        except ValueError:
+            raise erro(f"Rede inválida: {s}. Use o formato 192.168.0.0/24.")
+    if redes:  # vazio = herda defaults (qualquer IP)
+        c["subnets"] = redes
+    tags = [str(t).strip() for t in d.get("tags") or [] if str(t).strip()]
+    if tags:
+        c["tags"] = tags
+    if d.get("senha_propria") is True:
+        c["senha_propria"] = True
+    return c
+
+
+def _gravar(bruto):
+    """Grava atomico: arquivo temporario na mesma pasta + replace."""
+    caminho = caminho_clientes()
+    tmp = caminho + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(bruto, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    os.replace(tmp, caminho)
+
+
+def _indice(lista, cid):
+    return next((i for i, c in enumerate(lista) if isinstance(c, dict) and str(c.get("id")) == cid), None)
+
+
+def ler_cliente(cid):
+    """Cliente como esta no arquivo (sem herdar defaults), para o formulario."""
+    lista = _ler_bruto()["clientes"]
+    i = _indice(lista, cid)
+    if i is None:
+        raise ErroHost("cliente_nao_encontrado", f"Cliente '{cid}' não existe no clientes.json.")
+    return lista[i]
+
+
+def salvar_cliente(dados, id_original=None):
+    """Cria (sem id_original) ou edita. Devolve o id salvo."""
+    bruto = _ler_bruto(faltando_ok=True)
+    lista = bruto["clientes"]
+    novo = _cliente_valido(dados)
+    i = None
+    if id_original:
+        i = _indice(lista, id_original)
+        if i is None:
+            raise ErroHost("cliente_nao_encontrado", f"Cliente '{id_original}' não existe mais no clientes.json.")
+    j = _indice(lista, novo["id"])
+    if j is not None and j != i:
+        raise ErroHost("cliente_invalido", f"Já existe um cliente com o id '{novo['id']}'.")
+    if i is None:
+        lista.append(novo)
+    else:
+        extras = {k: v for k, v in lista[i].items() if k not in GERENCIADOS}
+        lista[i] = {**novo, **extras}
+    _gravar(bruto)
+    return novo["id"]
+
+
+def remover_cliente(cid):
+    bruto = _ler_bruto()
+    i = _indice(bruto["clientes"], cid)
+    if i is None:
+        raise ErroHost("cliente_nao_encontrado", f"Cliente '{cid}' não existe no clientes.json.")
+    del bruto["clientes"][i]
+    _gravar(bruto)
 
 
 # --- credenciais: UM unico par (service, username) para ler/gravar/checar/apagar ---

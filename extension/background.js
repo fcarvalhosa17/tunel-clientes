@@ -14,6 +14,10 @@ const CMDS = {
   salvar_senha: (m) => ({ senha: String(m.senha ?? ""), ...idOpc(m) }),
   apagar_senha: idOpc,
   esquecer_hostkey: (m) => ({ id: String(m.id ?? "") }),
+  ler_cliente: (m) => ({ id: String(m.id ?? "") }),
+  // o host valida cada campo do cliente
+  salvar_cliente: (m) => ({ cliente: m.cliente, ...(m.id_original ? { id_original: String(m.id_original) } : {}) }),
+  remover_cliente: (m) => ({ id: String(m.id ?? "") }),
 };
 
 let estado = { ...VAZIO };

@@ -83,7 +83,7 @@ def _id(req):
 def _cmd_listar(g, req):
     defaults, clientes = config.carregar()
     return {
-        "clientes": [{"id": c["id"], "nome": c["nome"], "tags": c["tags"], "subnets": c["subnets"],
+        "clientes": [{"id": c["id"], "nome": c["nome"], "host": c["host"], "tags": c["tags"], "subnets": c["subnets"],
                       "senha_propria": c["senha_propria"]} for c in clientes.values()],
         "defaults": {k: defaults[k] for k in ("user", "socks_port", "idle_minutes")},
     }
@@ -132,7 +132,30 @@ def _cmd_esquecer_hostkey(g, req):
     return {}
 
 
+def _cmd_ler_cliente(g, req):
+    cid = _id(req)
+    if cid is None:
+        raise ErroHost("cliente_nao_encontrado", "Informe o id do cliente.")
+    return {"cliente": config.ler_cliente(cid)}
+
+
+def _cmd_salvar_cliente(g, req):
+    original = req.get("id_original")
+    return {"id": config.salvar_cliente(req.get("cliente"), str(original) if original else None)}
+
+
+def _cmd_remover_cliente(g, req):
+    cid = _id(req)
+    if cid is None:
+        raise ErroHost("cliente_nao_encontrado", "Informe o id do cliente.")
+    config.remover_cliente(cid)
+    return {}
+
+
 COMANDOS = {
+    "ler_cliente": _cmd_ler_cliente,
+    "salvar_cliente": _cmd_salvar_cliente,
+    "remover_cliente": _cmd_remover_cliente,
     "listar": _cmd_listar,
     "conectar": _cmd_conectar,
     "desconectar": _cmd_desconectar,
