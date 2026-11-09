@@ -1,0 +1,116 @@
+# tunel-clientes
+
+Extensão para Chrome e Brave que abre, com um clique, um túnel SSH até o servidor de um cliente e manda para ele **só** o tráfego das sub-redes desse cliente. Qualquer IP de aparelho da rede do cliente abre direto no navegador.
+
+- Um cliente ativo por vez. Conectar outro fecha o túnel atual.
+- Login padrão: usuário `cam` com senha, a mesma para todos os clientes.
+- A senha fica **só** no Gerenciador de Credenciais do Windows. Ela nunca vai para o código, o repositório, o `clientes.json`, os logs ou o armazenamento da extensão.
+
+Fase 1: Windows. O que é específico do Windows está em `host/plataforma_windows.py` e em `installer/`.
+
+## Estrutura
+
+```
+extension/            extensão MV3 (popup, configurações, service worker)
+host/                 native messaging host em Python (paramiko + keyring)
+  build.ps1           gera dist\tunel_host.exe com PyInstaller
+installer/            instalar.ps1 e desinstalar.ps1
+tools/csv_para_json.py
+clientes.example.json
+```
+
+## ID fixo da extensão
+
+`immkmdiinfjbimgjppoccbigplfjgkci`
+
+Ele vem do campo `"key"` do `extension/manifest.json`, então é o mesmo em qualquer máquina, no Chrome e no Brave. O instalador usa esse ID no `allowed_origins` do manifesto do host. Se você trocar a `"key"`, troque também o `$ID_EXTENSAO` em `installer/instalar.ps1`.
+
+## Instalação
+
+Pré-requisito: Python 3.10 ou mais novo no PATH (só para gerar o `.exe`).
+
+1. Gere o executável do host:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File host\build.ps1
+   ```
+   O resultado é `dist\tunel_host.exe`.
+2. Carregue a extensão sem empacotar:
+   - Chrome: abra `chrome://extensions`, ligue o **Modo do desenvolvedor**, clique em **Carregar sem compactação** e escolha a pasta `extension`.
+   - Brave: o mesmo em `brave://extensions`.
+   - Confira se o ID mostrado é `immkmdiinfjbimgjppoccbigplfjgkci`.
+3. Rode o instalador:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File installer\instalar.ps1
+   ```
+   Ele copia o `tunel_host.exe` para `%LOCALAPPDATA%\tunel-clientes\`, gera o manifesto do host, registra o host no Chrome e no Brave (HKCU) e cria `%APPDATA%\tunel-clientes\clientes.json` a partir do exemplo, se ainda não existir.
+4. **Senha do `cam`:** no fim, o instalador pede a senha SSH do usuário `cam` (digitação oculta). Ela é entregue ao próprio host pelo canal de native messaging e gravada no Gerenciador de Credenciais como `tunel-clientes:padrao`. Enter vazio pula. Se já houver senha, ele pergunta se você quer substituir.
+5. Recarregue a extensão. No popup, conecte um cliente e digite o IP do aparelho.
+
+Para trocar ou apagar a senha depois, abra as **Configurações** da extensão (botão direito no ícone, depois **Opções**).
+
+## Lista de clientes
+
+O arquivo é `%APPDATA%\tunel-clientes\clientes.json`. Os campos que um cliente não define vêm de `defaults`:
+
+```json
+{
+  "defaults": { "user": "cam", "port": 22, "auth": "senha", "identity_file": null,
+                "socks_port": 1080, "idle_minutes": 30 },
+  "clientes": [
+    { "id": "ufabc", "nome": "UFABC", "host": "10.0.0.1",
+      "subnets": ["192.168.10.0/24", "10.20.0.0/16"], "tags": ["fone-rnp"] }
+  ]
+}
+```
+
+O host relê o arquivo a cada comando, então basta reabrir o popup depois de editar.
+
+### Importar a planilha
+
+Exporte a planilha como CSV (separado por vírgula, UTF-8) com estas colunas:
+
+```
+id,nome,host,port,user,auth,identity_file,subnets,tags
+ufabc,UFABC,10.0.0.1,22,,,,192.168.10.0/24;10.20.0.0/16,fone-rnp
+```
+
+`subnets` e `tags` aceitam vários valores separados por `;`. Colunas vazias herdam de `defaults`. Depois rode:
+
+```powershell
+python tools\csv_para_json.py clientes.csv "$env:APPDATA\tunel-clientes\clientes.json"
+```
+
+O comando sobrescreve o arquivo de destino.
+
+### Senha própria para um cliente
+
+Coloque `"senha_propria": true` no cliente. A senha dele fica numa credencial separada, `tunel-clientes:<id>`, e é cadastrada na seção **Senha própria por cliente** das Configurações.
+
+### Chave SSH em clientes específicos
+
+```json
+{ "id": "exemplo-chave", "nome": "Cliente com chave", "host": "10.0.0.2",
+  "auth": "chave", "identity_file": "C:\\Users\\SEU_USUARIO\\.ssh\\id_ed25519",
+  "subnets": ["10.1.0.0/16"] }
+```
+
+Com `identity_file` nulo, o host tenta o ssh-agent do Windows e as chaves padrão em `%USERPROFILE%\.ssh` (`id_ed25519`, `id_ecdsa`, `id_rsa`). Limitação: chave em arquivo não pode ter passphrase (use o agente nesse caso).
+
+## Desinstalar
+
+```powershell
+powershell -ExecutionPolicy Bypass -File installer\desinstalar.ps1
+```
+
+Ele remove o registro e os arquivos do host. Depois pergunta se deve apagar as credenciais `tunel-clientes:*` e os dados em `%APPDATA%\tunel-clientes`.
+
+## Solução de problemas
+
+O log do host fica em `%APPDATA%\tunel-clientes\host.log` (sem senha e sem conteúdo de tráfego).
+
+- **Autenticação falhou:** a senha cadastrada está errada ou o usuário não é `cam` nesse servidor. Salve a senha de novo nas Configurações. Se o cliente usa outro usuário, defina `user` nele.
+- **Chave de host mudou:** o servidor apresentou uma chave diferente da gravada em `known_hosts`, e a mensagem mostra os dois fingerprints. Confirme com o cliente que o servidor foi reinstalado. Se foi, use **Esquecer chave de host** nas Configurações e conecte de novo. Se não foi, não conecte.
+- **Porta 1080 ocupada:** outro programa usa a porta. Mude `socks_port` em `defaults` (ou no cliente) para uma porta livre, como 1081.
+- **Outra extensão de proxy ativa:** o popup avisa quando outra extensão controla o proxy. Desative essa extensão enquanto usa o túnel.
+- **"Specified native messaging host not found" ou "Access forbidden":** rode o instalador de novo e confira se o ID da extensão é o ID fixo acima.
+- **Só IPs:** o proxy desvia endereços digitados como IP dentro das sub-redes do cliente. Nomes (DNS) vão direto.

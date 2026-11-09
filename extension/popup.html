@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tunel Clientes</title>
+  <link rel="stylesheet" href="estilo.css">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <h1>Tunel Clientes</h1>
+  <div id="avisos"></div>
+  <div id="msg" class="msg" role="status" aria-live="polite"></div>
+  <div id="ativo-barra"></div>
+  <input id="busca" type="search" placeholder="Buscar por nome, id ou tag" aria-label="Buscar cliente" autofocus>
+  <ul id="lista"></ul>
+  <form class="ip" id="form-ip" novalidate>
+    <label for="ip">IP do aparelho</label>
+    <div class="linha">
+      <input id="ip" inputmode="decimal" placeholder="192.168.0.10" autocomplete="off">
+      <button type="submit" value="http">Abrir http</button>
+      <button type="submit" value="https">Abrir https</button>
+    </div>
+  </form>
+  <script src="comum.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

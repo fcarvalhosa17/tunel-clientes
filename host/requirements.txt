@@ -1,0 +1,3 @@
+paramiko>=3.4,<5
+keyring>=24
+# pyinstaller e instalado pelo build.ps1

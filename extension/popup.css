@@ -1,0 +1,11 @@
+body { width: 380px; padding: 12px; }
+#lista { list-style: none; margin: var(--espaco) 0; padding: 0; max-height: 300px; overflow-y: auto; }
+.item { display: flex; gap: var(--espaco); align-items: center; justify-content: space-between; padding: 6px 8px; border-radius: var(--raio); }
+.item:hover { background: var(--superficie); }
+.item.ativo { background: var(--ativo-bg); }
+.item .nome { font-weight: 600; }
+.item .info { min-width: 0; }
+.item .info span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item .info .tag-recente { display: inline; font-size: 11px; color: var(--primaria); margin-left: 4px; font-weight: 400; }
+.ip { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--borda); }
+.ip label { display: block; margin-bottom: 4px; }

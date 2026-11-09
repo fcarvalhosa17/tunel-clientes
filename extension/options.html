@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tunel Clientes: Configurações</title>
+  <link rel="stylesheet" href="estilo.css">
+  <style>
+    body { max-width: 720px; margin: 0 auto; padding: 16px; }
+    .linha input { flex: 1; }
+    .cliente { padding: 6px 0; border-bottom: 1px solid var(--borda); }
+    .cliente .nome { min-width: 160px; }
+    .cliente .linha input { width: auto; flex: 1; }
+    #lista-hostkey, #lista-propria { list-style: none; padding: 0; margin: var(--espaco) 0; }
+  </style>
+</head>
+<body>
+  <h1>Configurações</h1>
+  <div id="msg" class="msg" role="status" aria-live="polite"></div>
+
+  <h2>Senha padrão</h2>
+  <p class="suave">Usada por todos os clientes sem senha própria. Vai direto ao cofre do host, nunca fica na extensão.</p>
+  <div class="linha">
+    <label for="senha" class="suave">Senha</label>
+    <input id="senha" type="password" autocomplete="new-password">
+    <button id="salvar" class="primario">Salvar</button>
+    <button id="apagar">Apagar</button>
+  </div>
+  <p id="ind-padrao" class="suave" aria-live="polite"></p>
+
+  <h2>Senhas próprias por cliente</h2>
+  <ul id="lista-propria"></ul>
+
+  <h2>Esquecer chave de host</h2>
+  <p class="suave">Use quando o equipamento do cliente foi trocado e o aviso de chave alterada for esperado.</p>
+  <input id="busca" type="search" placeholder="Buscar por nome, id ou tag" aria-label="Buscar cliente">
+  <ul id="lista-hostkey"></ul>
+
+  <script src="comum.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>
